@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Check-in Ônibus (46)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+        body {
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            text-align: center;
+        }
+        h1 {
+            color: #333;
+        }
+        .status {
+            font-size: 18px;
+            font-weight: bold;
+            color: #d32f2f;
+            margin: 10px 0;
+        }
+        .instructions {
+            background: #fff;
+            padding: 10px;
+            margin: 15px auto;
+            max-width: 500px;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #555;
+        }
+        .onibus {
+            margin: 20px auto;
+            max-width: 800px;
+        }
+        .corredor {
+            text-align: center;
+            font-weight: bold;
+            color: #777;
+            margin: 10px 0;
+            font-size: 12px;
+        }
+        .fila {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .assento {
+            width: 50px;
+            height: 50px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #e3f2fd;
+            border: 2px solid #90caf9;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .assento.ocupado {
+            background-color: #ffcdd2;
+            border-color: #e91e63;
+            color: #c62828;
+        }
+        .assento.livre:hover {
+            background-color: #bbdefb;
+        }
+        .nome {
+            font-size: 10px;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 45px;
+        }
+        .banheiro {
+            width: 100px;
+            height: 50px;
+            background: #666;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .botoes {
+            margin: 20px auto;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            max-width: 800px;
+        }
+        .btn {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .btn-primary { background: #2196f3; color: white; }
+        .btn-success { background: #4caf50; color: white; }
+        .btn-danger { background: #f44336; color: white; }
+        .btn-info { background: #ff9800; color: white; }
+        .modo-visao { background: #8b5cf6; color: white; }
+
+        /* Busca */
+        .busca {
+            margin: 15px auto;
+            max-width: 400px;
+        }
+        .busca input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+
+        /* Lista de passageiros */
+        .lista {
+            margin: 20px auto;
+            max-width: 600px;
+            text-align: left;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        .lista h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .lista ul {
+            list-style: none;
+            padding: 0;
+        }
+        .lista li {
+            padding: 6px 0;
+            border-bottom: 1px dashed #ccc;
+        }
+        .lista li:last-child {
+            border-bottom: none;
+        }
+        .lista .assento-num {
+            display: inline-block;
+            width: 30px;
+            font-weight: bold;
+            color: #1976d2;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Check-in - Ônibus Turismo (46 lugares)</h1>
+    <div class="status" id="status">0/46 ocupados</div>
+
+    <div class="busca">
+        <input type="text" id="buscaNome" placeholder="Buscar por nome..." onkeyup="buscarNome()">
+    </div>
+
+    <div class="instructions">
+        Clique no assento para fazer check-in.<br>
+        Botão direito para cancelar.
+    </div>
+
+    <div class="onibus" id="onibus">
+        <!-- Assentos gerados pelo JS -->
+    </div>
+
+    <div class="botoes">
+        <button class="btn btn-success" onclick="exportarCSV()">Exportar Lista (CSV)</button>
+        <button class="btn btn-primary" onclick="imprimirLista()">Imprimir Lista</button>
+        <button class="btn btn-danger" onclick="resetarTudo()">Limpar Todos</button>
+        <button class="btn modo-visao" onclick="alternarModo()">Alternar Modo Edição</button>
+    </div>
+
+    <div class="lista" id="listaPassageiros">
+        <h3>Passageiros (embarcados)</h3>
+        <ul id="listaNomes"></ul>
+    </div>
+
+    <script>
+        const totalAssentos = 46;
+        let assentos = JSON.parse(localStorage.getItem('assentos-onibus')) || {};
+        let modoEdicao = true; // true = edição, false = somente leitura
+
+        const container = document.getElementById('onibus');
+
+        // Criar 11 filas normais (2E + 2D)
+        for (let fila = 1; fila <= 11; fila++) {
+            const filaDiv = document.createElement('div');
+            filaDiv.className = 'fila';
+
+            // Lado Esquerdo (1,2 / 5,6 / ...)
+            const esq1 = (fila - 1) * 4 + 1;
+            const esq2 = (fila - 1) * 4 + 2;
+            filaDiv.appendChild(criarAssento(esq1));
+            filaDiv.appendChild(criarAssento(esq2));
+
+            // Corredor
+            const corredor = document.createElement('div');
+            corredor.style.width = '20px';
+            filaDiv.appendChild(corredor);
+
+            // Lado Direito: janela (4,8,12...) depois corredor (3,7,11...)
+            const dir_janela = (fila - 1) * 4 + 4;
+            const dir_corredor = (fila - 1) * 4 + 3;
+            filaDiv.appendChild(criarAssento(dir_janela));
+            filaDiv.appendChild(criarAssento(dir_corredor));
+
+            container.appendChild(filaDiv);
+        }
+
+        // Última fila: 45,46 no esquerdo, banheiro no direito
+        const ultimaFila = document.createElement('div');
+        ultimaFila.className = 'fila';
+
+        ultimaFila.appendChild(criarAssento(45));
+        ultimaFila.appendChild(criarAssento(46));
+
+        const corredorFinal = document.createElement('div');
+        corredorFinal.style.width = '20px';
+        ultimaFila.appendChild(corredorFinal);
+
+        const banheiro = document.createElement('div');
+        banheiro.className = 'banheiro';
+        banheiro.textContent = 'BANHEIRO';
+        ultimaFila.appendChild(banheiro);
+
+        container.appendChild(ultimaFila);
+
+        // Atualizar tudo
+        atualizarStatus();
+        atualizarLista();
+
+        // Função criar assento
+        function criarAssento(num) {
+            const div = document.createElement('div');
+            div.className = 'assento ' + (assentos[num] ? 'ocupado' : 'livre');
+            div.dataset.num = num;
+
+            div.innerHTML = `<span>${num}</span>`;
+            if (assentos[num]) {
+                const nomeSpan = document.createElement('div');
+                nomeSpan.className = 'nome';
+                nomeSpan.textContent = assentos[num].substr(0, 8) + (assentos[num].length > 8 ? '...' : '');
+                div.appendChild(nomeSpan);
+            }
+
+            // Só ativa clique se estiver em modo edição
+            div.onclick = function () {
+                if (!modoEdicao) return;
+                if (!assentos[num]) {
+                    const nome = prompt(`Nome do passageiro para o assento ${num}?`);
+                    if (nome && nome.trim()) {
+                        assentos[num] = nome.trim();
+                        salvar();
+                        atualizarElemento(this, num);
+                        atualizarStatus();
+                        atualizarLista();
+                    }
+                }
+            };
+
+            div.oncontextmenu = function (e) {
+                if (!modoEdicao) return;
+                e.preventDefault();
+                if (assentos[num]) {
+                    if (confirm(`Cancelar check-in do assento ${num} (${assentos[num]})?`)) {
+                        delete assentos[num];
+                        salvar();
+                        atualizarElemento(this, num);
+                        atualizarStatus();
+                        atualizarLista();
+                    }
+                }
+            };
+
+            return div;
+        }
+
+        function atualizarElemento(elemento, num) {
+            elemento.className = 'assento ' + (assentos[num] ? 'ocupado' : 'livre');
+            if (assentos[num]) {
+                elemento.innerHTML = `<span>${num}</span><div class="nome">${assentos[num].substr(0,8)}...</div>`;
+            } else {
+                elemento.innerHTML = `<span>${num}</span>`;
+            }
+        }
+
+        function salvar() {
+            localStorage.se
